@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fire Service Hydraulics Calculator</title>
+<style>
+  body { font-family: Arial, sans-serif; background: linear-gradient(to bottom right, #fee2e2, #ffedd5, #fef3c7); margin: 0; padding: 20px; }
+  .container { max-width: 1000px; margin: auto; background: white; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); overflow: hidden; }
+  header { background: linear-gradient(to right, #dc2626, #f97316, #b91c1c); color: white; padding: 20px; }
+  header h1 { margin: 0; font-size: 1.5rem; }
+  .summary { background: linear-gradient(to right, #1f2937, #111827); color: white; padding: 20px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .summary div { flex: 1; }
+  .hose-lines { padding: 20px; }
+  .hose-line { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+  .hose-line input, .hose-line select { padding: 5px; }
+  .results { padding: 20px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px; border-bottom: 1px solid #ccc; text-align: right; }
+  th { background: #111827; color: white; }
+  .reference { padding: 20px; }
+  button { padding: 10px 15px; border: 2px dashed #ccc; background: none; cursor: pointer; border-radius: 10px; }
+  button:hover { border-color: #dc2626; color: #dc2626; background: #fee2e2; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Fire Service Hydraulics Calculator</h1>
+    <p>Calculate engine pressure, friction loss, and flow for multiple hose lines.</p>
+  </header>
+
+  <div class="summary">
+    <div>Total GPM: <span id="total-gpm">0</span></div>
+    <div>Required Engine Pressure: <span id="max-pressure">0</span> PSI</div>
+    <div>Active Lines: <span id="line-count">0</span></div>
+  </div>
+
+  <div class="hose-lines" id="hose-lines"></div>
+  <button id="add-line">Add Another Hose Line</button>
+
+  <div class="results">
+    <h2>Detailed Line Breakdown</h2>
+    <table id="results-table">
+      <thead>
+        <tr>
+          <th>Line</th>
+          <th>Nozzle Type</th>
+          <th>GPM</th>
+          <th>Friction Loss</th>
+          <th>Elevation Loss</th>
+          <th>Standpipe</th>
+          <th>Nozzle Pressure</th>
+          <th>Total Pressure</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="reference">
+    <h2>Quick Reference Guide</h2>
+    <p>Nozzle Types:</p>
+    <ul>
+      <li>7/8" Smoothbore: 160 GPM, 1¾" hose, 30 PSI/100ft</li>
+      <li>1 1/8" Smoothbore: 265 GPM, 2½" hose, 15 PSI/100ft</li>
+      <li>Booster Reel: 24 GPM, always 200ft @ 125 PSI</li>
+      <li>Wildland: 24 GPM @ 100 PSI</li>
+      <li>Piercing: 150 GPM, 1¾" hose, 30 PSI/100ft</li>
+    </ul>
+    <p>Calculations:</p>
+    <ul>
+      <li>Friction Loss = (PSI/100ft) × (Length/100)</li>
+      <li>Elevation Loss = (Floor - 1) × 5 PSI</li>
+      <li>Standpipe = +25 PSI when applicable</li>
+      <li>Total Pressure = Nozzle + Friction + Elevation + Standpipe</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+let hoseLines = [{
+  id: 1,
+  nozzleType: '7/8-smoothbore',
+  hoseLength: 200,
+  useStandpipe: false,
+  floor: 1,
+  gpm: 160,
+  frictionLoss: 0,
+  elevationLoss: 0,
+  standpipeLoss: 0,
+  nozzlePressure: 50,
+  totalPressure: 50
+}];
+
+function renderHoseLines() {
+  const container = document.getElementById('hose-lines');
+  container.innerHTML = '';
+  hoseLines.forEach((hl, index) => {
+    const div = document.createElement('div');
+    div.className = 'hose-line';
+    div.innerHTML = `
+      <span>Line ${index+1}</span>
+      <select data-id="${hl.id}" class="nozzle-type">
+        <option value="7/8-smoothbore">7/8" Smoothbore</option>
+        <option value="1-1/8-smoothbore">1 1/8" Smoothbore</option>
+        <option value="booster-reel">Booster Reel</option>
+        <option value="wildland">Wildland</option>
+        <option value="piercing">Piercing</option>
+      </select>
+      <input type="number" data-id="${hl.id}" class="hose-length" value="${hl.hoseLength}" min="50" step="50"/>
+      <input type="number" data-id="${hl.id}" class="floor" value="${hl.floor}" min="1" max="7"/>
+      <button data-id="${hl.id}" class="remove-line">Remove</button>
+    `;
+    container.appendChild(div);
+  });
+  updateResults();
+}
+
+function updateResults() {
+  const tbody = document.querySelector('#results-table tbody');
+  tbody.innerHTML = '';
+  let totalGPM = 0;
+  let maxPressure = 0;
+
+  hoseLines.forEach((hl, index) => {
+    // Simple friction & elevation calculations
+    hl.frictionLoss = Math.round(hl.hoseLength / 100 * 30); // 30 PSI per 100ft for 7/8" (simplified)
+    hl.elevationLoss = (hl.floor - 1) * 5;
+    hl.standpipeLoss = hl.useStandpipe ? 25 : 0;
+    hl.nozzlePressure = 50;
+    hl.totalPressure = hl.nozzlePressure + hl.frictionLoss + hl.elevationLoss + hl.standpipeLoss;
+
+    totalGPM += hl.gpm;
+    if (hl.totalPressure > maxPressure) maxPressure = hl.totalPressure;
+
+    tbody.innerHTML += `
+      <tr>
+        <td>Line ${index+1}</td>
+        <td>${hl.nozzleType}</td>
+        <td>${hl.gpm}</td>
+        <td>${hl.frictionLoss}</td>
+        <td>${hl.elevationLoss}</td>
+        <td>${hl.standpipeLoss}</td>
+        <td>${hl.nozzlePressure}</td>
+        <td>${hl.totalPressure}</td>
+      </tr>
+    `;
+  });
+
+  document.getElementById('total-gpm').innerText = totalGPM;
+  document.getElementById('max-pressure').innerText = maxPressure;
+  document.getElementById('line-count').innerText = hoseLines.length;
+}
+
+document.getElementById('add-line').addEventListener('click', () => {
+  const newId = hoseLines.length + 1;
+  hoseLines.push({
+    id: newId,
+    nozzleType: '7/8-smoothbore',
+    hoseLength: 200,
+    useStandpipe: false,
+    floor: 1,
+    gpm: 160,
+    frictionLoss: 0,
+    elevationLoss: 0,
+    standpipeLoss: 0,
+    nozzlePressure: 50,
+    totalPressure: 50
+  });
+  renderHoseLines();
+});
+
+document.addEventListener('click', (e) => {
+  if(e.target.classList.contains('remove-line')) {
+    const id = parseInt(e.target.dataset.id);
+    if(hoseLines.length > 1) {
+      hoseLines = hoseLines.filter(hl => hl.id !== id);
+      renderHoseLines();
+    }
+  }
+});
+
+document.addEventListener('change', (e) => {
+  if(e.target.classList.contains('nozzle-type')) {
+    const id = parseInt(e.target.dataset.id);
+    const hl = hoseLines.find(h => h.id === id);
+    hl.nozzleType = e.target.value;
+    renderHoseLines();
+  }
+  if(e.target.classList.contains('hose-length')) {
+    const id = parseInt(e.target.dataset.id);
+    const hl = hoseLines.find(h => h.id === id);
+    hl.hoseLength = parseInt(e.target.value);
+    renderHoseLines();
+  }
+  if(e.target.classList.contains('floor')) {
+    const id = parseInt(e.target.dataset.id);
+    const hl = hoseLines.find(h => h.id === id);
+    hl.floor = parseInt(e.target.value);
+    renderHoseLines();
+  }
+});
+
+renderHoseLines();
+</script>
+</body>
+</html>
